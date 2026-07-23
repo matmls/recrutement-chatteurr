@@ -331,20 +331,54 @@ function submitForm(){
   }).catch(()=>{ /* silencieux pour le candidat, mais tu peux vérifier ton dashboard Formspree si besoin */ });
 
   if(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID){
-    let msg = `🆕 Nouvelle candidature Chatteur\n\n`;
-    msg += `Mot de passe lu : ${pwdOk ? "✅ Oui" : "❌ Non"}\n\n`;
-    questions.forEach(q=>{
-      if(q.label && answers[q.id] !== undefined && answers[q.id] !== "" && !(Array.isArray(answers[q.id]) && answers[q.id].length===0)){
-        const val = Array.isArray(answers[q.id]) ? answers[q.id].join(", ") : answers[q.id];
-        msg += `• ${q.label}: ${val}\n`;
+    const byId = {};
+    questions.forEach(q=>{ if(q.id) byId[q.id] = q; });
+    const val = (id)=>{
+      const v = answers[id];
+      if(v === undefined || v === "" || (Array.isArray(v) && v.length===0)) return null;
+      return Array.isArray(v) ? v.join(", ") : v;
+    };
+    const groups = [
+      {title:"👤 Identité", ids:["q1","q2","q3","q4","q5","q6"]},
+      {title:"🗓️ Disponibilité", ids:["q7","q8","q9","q10","q11","q12","q13","q14"]},
+      {title:"💻 Matériel & connexion", ids:["q15","q16","q19","q20","q21","q22","q23","q24"]},
+      {title:"🧠 Mise en situation", ids:["q25","q26","q27","q28","q29","q30"]},
+      {title:"🇫🇷 Langue", ids:["q32","q33","q34"]},
+      {title:"📋 Expérience", ids:["q35","q36"]},
+      {title:"✅ Final", ids:["q37","q38","q39","q40"]}
+    ];
+    const nomCandidat = val("q1") || "Candidat";
+    let msg = `🆕 <b>Nouvelle candidature Chatteur</b>\n<b>${nomCandidat}</b>\n\n`;
+    msg += `🔑 Mot de passe lu : ${pwdOk ? "✅ Oui" : "❌ Non"}\n`;
+    groups.forEach(g=>{
+      const lines = g.ids.map(id=>{
+        const v = val(id);
+        return v ? `• ${byId[id].label} : ${v}` : null;
+      }).filter(Boolean);
+      if(lines.length){
+        msg += `\n<b>${g.title}</b>\n` + lines.join("\n") + "\n";
       }
     });
     if(msg.length > 3900) msg = msg.slice(0, 3900) + "\n… (tronqué, voir email pour le détail complet)";
+
     fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: msg })
+      body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: msg, parse_mode: "HTML" })
     }).catch(()=>{ /* silencieux pour le candidat */ });
+
+    // Envoi des captures d'écran (speedtest / typing test) en vraies photos
+    Object.keys(files).forEach(id=>{
+      const q = byId[id];
+      const photoForm = new FormData();
+      photoForm.append("chat_id", TELEGRAM_CHAT_ID);
+      photoForm.append("caption", `📎 ${nomCandidat} — ${q ? q.label : id}`);
+      photoForm.append("photo", files[id], files[id].name);
+      fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto`, {
+        method: "POST",
+        body: photoForm
+      }).catch(()=>{ /* silencieux pour le candidat */ });
+    });
   }
 }
 
